@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="理社特訓ドリル">
-  <title>理社 弱点突破ドリル（全284問）</title>
+  <meta name="apple-mobile-web-app-title" content="弱点特訓ドリル">
+  <title>国理社 弱点突破ドリル（全418問）</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Ctext x='64' y='84' font-size='64' text-anchor='middle'%3E⚡%3C/text%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Ctext x='64' y='84' font-size='64' text-anchor='middle'%3E⚡%3C/text%3E%3C/svg%3E">
   <style>
@@ -15,7 +15,7 @@
       --bg: #0b1020; --surface: #131b31; --surface-2: #1b2644;
       --border: rgba(148, 163, 184, 0.22); --text: #f8fafc; --text-muted: #94a3b8;
       --primary: #38bdf8; --accent: #f43f5e; --success: #22c55e; --warning: #f59e0b;
-      --sci: #38bdf8; --soc: #fb923c; --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --sci: #38bdf8; --soc: #fb923c; --jpn: #e879f9; --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
       --radius: 16px;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -24,7 +24,7 @@
       --bg: #f1f5f9; --surface: #ffffff; --surface-2: #e2e8f0;
       --border: rgba(15, 23, 42, 0.14); --text: #0f172a; --text-muted: #475569;
       --primary: #0284c7; --accent: #e11d48; --success: #16a34a; --warning: #d97706;
-      --sci: #0284c7; --soc: #ea580c; --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --sci: #0284c7; --soc: #ea580c; --jpn: #9333ea; --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -103,6 +103,7 @@
     .badge { font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; }
     .badge-sci { background: rgba(56, 189, 248, 0.18); color: var(--sci); }
     .badge-soc { background: rgba(251, 146, 60, 0.18); color: var(--soc); }
+    .badge-jpn { background: rgba(232, 121, 249, 0.18); color: var(--jpn); }
     .badge-quiz { background: rgba(244, 63, 94, 0.16); color: var(--accent); }
     .badge-fc { background: rgba(34, 197, 94, 0.16); color: var(--success); }
     .set-score { font-size: 0.82rem; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -190,7 +191,7 @@
 <div id="pin-overlay">
   <div class="pin-card">
     <div style="font-size:2rem;margin-bottom:6px;">⚡</div>
-    <h1 class="pin-title">理社 弱点突破ドリル</h1>
+    <h1 class="pin-title">国理社 弱点突破ドリル</h1>
     <p class="pin-sub">4桁パスコードを入力して作戦開始</p>
     <div class="pin-dots" id="pin-dots">
       <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
@@ -214,7 +215,7 @@
 </div>
 
 <header class="app-header">
-  <div class="brand">⚡ 理社 弱点突破ドリル</div>
+  <div class="brand">⚡ 国理社 弱点突破ドリル</div>
   <div class="header-actions">
     <button class="icon-btn" onclick="toggleTheme()">🌓 切替</button>
     <button class="icon-btn" onclick="lockApp()" title="ロック">🔒</button>
@@ -226,7 +227,7 @@
     <div class="kpi-grid">
       <div class="kpi-box"><div class="kpi-val" id="kpi-total">0</div><div class="kpi-label">累計解答</div></div>
       <div class="kpi-box"><div class="kpi-val" id="kpi-acc">0%</div><div class="kpi-label">正答率</div></div>
-      <div class="kpi-box"><div class="kpi-val" id="kpi-cleared">0/14</div><div class="kpi-label">制覇セット</div></div>
+      <div class="kpi-box"><div class="kpi-val" id="kpi-cleared">0/21</div><div class="kpi-label">制覇セット</div></div>
       <div class="kpi-box"><div class="kpi-val" id="kpi-streak">0日</div><div class="kpi-label">学習日数</div></div>
     </div>
 
@@ -239,11 +240,12 @@
     </div>
 
     <div class="filter-row">
-      <button class="pill active" onclick="setFilter('all', this)">すべて (14)</button>
+      <button class="pill active" onclick="setFilter('all', this)">すべて (21)</button>
+      <button class="pill" onclick="setFilter('japanese', this)">📖 国語 (7)</button>
       <button class="pill" onclick="setFilter('social', this)">🗾 社会 (7)</button>
       <button class="pill" onclick="setFilter('science', this)">🧪 理科 (7)</button>
-      <button class="pill" onclick="setFilter('quiz', this)">🎯 クイズ (8)</button>
-      <button class="pill" onclick="setFilter('flashcards', this)">⚡ 即答カード (6)</button>
+      <button class="pill" onclick="setFilter('quiz', this)">🎯 クイズ (12)</button>
+      <button class="pill" onclick="setFilter('flashcards', this)">⚡ 即答カード (9)</button>
     </div>
 
     <div class="set-list" id="set-list"><div class="q-card" style="text-align:center;color:var(--text-muted);">データ読み込み中...</div></div>
@@ -376,7 +378,7 @@ function lockApp() {
 
 async function loadManifest() {
   try {
-    const res = await fetch("./data/manifest.json?v=2");
+    const res = await fetch("./data/manifest.json?v=3");
     DATASETS = await res.json();
     renderHome();
   } catch (e) {
@@ -386,7 +388,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=2`);
+  const res = await fetch(`./data/${setId}.json?v=3`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
@@ -416,7 +418,7 @@ function renderHome() {
   const acc = state.totalAnswered > 0 ? Math.round((state.totalCorrect / state.totalAnswered) * 100) : 0;
   document.getElementById("kpi-acc").textContent = acc + "%";
   const cleared = Object.values(state.setStats).filter(s => s.bestPct >= 80).length;
-  document.getElementById("kpi-cleared").textContent = cleared + "/" + (DATASETS.length || 14);
+  document.getElementById("kpi-cleared").textContent = cleared + "/" + (DATASETS.length || 21);
   document.getElementById("kpi-streak").textContent = (state.studyDays || []).length + "日";
 
   const wrongCnt = Object.keys(state.wrongPool).length;
@@ -435,7 +437,7 @@ function renderSetList() {
   wrap.innerHTML = "";
   const list = DATASETS.filter(ds => {
     if (currentFilter === "all") return true;
-    if (currentFilter === "science" || currentFilter === "social") return ds.subject === currentFilter;
+    if (currentFilter === "science" || currentFilter === "social" || currentFilter === "japanese") return ds.subject === currentFilter;
     return ds.kind === currentFilter;
   });
   list.forEach(ds => {
@@ -449,7 +451,7 @@ function renderSetList() {
     card.innerHTML = `
       <div class="set-top">
         <div class="badges">
-          <span class="badge ${ds.subject === 'science' ? 'badge-sci' : 'badge-soc'}">${ds.subjectLabel}</span>
+          <span class="badge ${ds.subject === 'science' ? 'badge-sci' : (ds.subject === 'japanese' ? 'badge-jpn' : 'badge-soc')}">${ds.subjectLabel}</span>
           <span class="badge ${ds.kind === 'quiz' ? 'badge-quiz' : 'badge-fc'}">${ds.kind === 'quiz' ? '4択クイズ' : '即答カード'}</span>
           <span class="badge" style="background:var(--surface-2);color:var(--text-muted);">${ds.tag}</span>
         </div>
