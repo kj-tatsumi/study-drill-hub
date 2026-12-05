@@ -261,12 +261,12 @@
 
   <section id="view-logs" class="hidden">
     <div class="q-card" style="margin-bottom:14px;">
-      <div style="font-weight:900;font-size:1rem;margin-bottom:6px;">📤 保護者へ戦績を送る</div>
+      <div style="font-weight:900;font-size:1rem;margin-bottom:6px;">📡 AI作戦司令室（ANTIGRAVITY）へ戦績を送る</div>
       <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:12px;">
-        今日解いたセット・正答率・要復習の件数をまとめてメッセージ送信（またはコピー）できます。
+        今日解いたセット・正答率・つまずいた問題IDをまとめて送信（コピー）します。そのままAI作戦司令室へ渡すと、次の弱点特訓メニューを自動設計できます。
       </div>
       <div class="action-row" style="margin-top:0;">
-        <button class="btn-primary" onclick="shareSummary()">📊 今日の戦績を送る</button>
+        <button class="btn-primary" onclick="shareSummary()">📡 ANTIGRAVITYへ戦績を送る</button>
         <button class="btn-secondary" onclick="exportBackup()">💾 バックアップ</button>
       </div>
     </div>
@@ -376,7 +376,7 @@ function lockApp() {
 
 async function loadManifest() {
   try {
-    const res = await fetch("./data/manifest.json?v=1");
+    const res = await fetch("./data/manifest.json?v=2");
     DATASETS = await res.json();
     renderHome();
   } catch (e) {
@@ -386,7 +386,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=1`);
+  const res = await fetch(`./data/${setId}.json?v=2`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
@@ -731,7 +731,7 @@ function finishSession() {
       <div class="result-sub">${wrongCnt === 0 ? "パーフェクト！この調子で次のセットも撃破しよう！" : `間違えた ${wrongCnt}問 を「弱点リベンジ」に自動登録しました。`}</div>
       <div class="action-row">
         <button class="btn-secondary" onclick="goHome()">一覧へ戻る</button>
-        <button class="btn-primary" onclick="shareLastResult()">📤 戦績を送る</button>
+        <button class="btn-primary" onclick="shareLastResult()">📡 ANTIGRAVITYへ送る</button>
       </div>
       ${wrongCnt > 0 ? `<div class="action-row"><button class="btn-ng" onclick="startRevenge()">🔥 間違えた問題だけ即リベンジ</button></div>` : ""}
     </div>
@@ -753,18 +753,20 @@ function renderLogs() {
 }
 
 function buildShareText(singleLog) {
+  const wrongIds = Object.keys(state.wrongPool);
+  const wrongLine = wrongIds.length ? `\n要復習ID: ${wrongIds.slice(0, 20).join(", ")}` : "\n要復習ID: なし（全問クリア）";
   if (singleLog) {
-    return `【理社ドリル戦績】\n${singleLog.date}\n[${singleLog.subject}] ${singleLog.title}\n結果: ${singleLog.correct}/${singleLog.total}問 (${singleLog.pct}%)\n現在の要復習: ${Object.keys(state.wrongPool).length}問`;
+    return `【ANTIGRAVITY 戦績レポート】\n日時: ${singleLog.date}\n[${singleLog.subject}] ${singleLog.title}\n結果: ${singleLog.correct}/${singleLog.total}問 (${singleLog.pct}%)\n要復習数: ${wrongIds.length}問${wrongLine}`;
   }
   const todayPrefix = nowStr().slice(0, 5);
   const todayLogs = state.logs.filter(l => l.date.startsWith(todayPrefix));
   const target = todayLogs.length ? todayLogs : state.logs.slice(0, 5);
   const lines = target.map(l => `・[${l.subject}] ${l.title}：${l.correct}/${l.total} (${l.pct}%)`);
   const acc = state.totalAnswered ? Math.round((state.totalCorrect / state.totalAnswered) * 100) : 0;
-  return `【理社ドリル学習レポート】\n累計: ${state.totalAnswered}問 (正答率 ${acc}%) / 要復習: ${Object.keys(state.wrongPool).length}問\n${lines.join("\n")}`;
+  return `【ANTIGRAVITY 学習レポート】\n累計: ${state.totalAnswered}問 (正答率 ${acc}%) / 要復習: ${wrongIds.length}問\n${lines.join("\n")}${wrongLine}`;
 }
 async function shareText(text) {
-  if (navigator.share) { try { await navigator.share({ title: "理社ドリル戦績", text }); return; } catch (e) {} }
+  if (navigator.share) { try { await navigator.share({ title: "ANTIGRAVITY 戦績レポート", text }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(text); showToast("戦績をクリップボードにコピーしました！"); }
   catch (e) { prompt("以下の戦績テキストをコピーしてください：", text); }
 }
