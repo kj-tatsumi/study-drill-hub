@@ -185,6 +185,16 @@
       z-index: 2000; opacity: 0; pointer-events: none; transition: opacity 0.2s; white-space: nowrap;
     }
     .toast.show { opacity: 1; }
+    .sync-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 0.76rem; }
+    .sync-pill.synced { border-color: rgba(34, 197, 94, 0.55); color: var(--success); }
+    .sync-pill.syncing { border-color: rgba(56, 189, 248, 0.65); color: var(--primary); }
+    .sync-pill.offline { border-color: rgba(245, 158, 11, 0.65); color: var(--warning); }
+    .sync-pill.error { border-color: rgba(244, 63, 94, 0.65); color: var(--accent); }
+    .sync-pill.unset { color: var(--text-muted); }
+    .sync-details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+    .sync-details summary { cursor: pointer; font-size: 0.82rem; font-weight: 800; color: var(--text-muted); }
+    .sync-details-body { margin-top: 10px; }
+    .sync-status-line { font-size: 0.82rem; font-weight: 700; margin-bottom: 10px; color: var(--text-muted); }
   </style>
 </head>
 <body>
@@ -218,6 +228,7 @@
 <header class="app-header">
   <div class="brand">⚡ 4教科 弱点突破ドリル</div>
   <div class="header-actions">
+    <button class="icon-btn sync-pill unset" id="sync-status-btn" onclick="onSyncBadgeClick()" title="クラウド同期">☁️ 未設定</button>
     <button class="icon-btn" onclick="toggleTheme()">🌓 切替</button>
     <button class="icon-btn" onclick="lockApp()" title="ロック">🔒</button>
   </div>
@@ -265,6 +276,23 @@
 
   <section id="view-logs" class="hidden">
     <div class="q-card" style="margin-bottom:14px;">
+      <div style="font-weight:900;font-size:1rem;margin-bottom:6px;">☁️ クラウド自動同期（端末間自動反映）</div>
+      <div class="sync-status-line" id="sync-detail-status">未設定（専用リンクまたは同期キーで自動同期を開始できます）</div>
+      <div class="action-row" style="margin-top:0;">
+        <button class="btn-primary" onclick="syncWithCloud({ silent: false })">🔄 今すぐ同期</button>
+      </div>
+      <details class="sync-details" id="sync-config-details">
+        <summary>🔑 同期キーを手動設定・変更</summary>
+        <div class="sync-details-body">
+          <input class="text-input" id="sync-key-input" type="password" placeholder="家族専用同期キーを貼り付け" autocomplete="off">
+          <div class="action-row" style="margin-top:0;">
+            <button class="btn-ok" onclick="saveManualSyncKey()">保存して同期</button>
+            <button class="btn-secondary" onclick="clearSyncKey()">解除</button>
+          </div>
+        </div>
+      </details>
+    </div>
+    <div class="q-card" style="margin-bottom:14px;">
       <div style="font-weight:900;font-size:1rem;margin-bottom:6px;">📡 AI作戦司令室（ANTIGRAVITY）へ戦績を送る</div>
       <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:12px;">
         今日解いたセット・正答率・つまずいた問題IDをまとめて送信（コピー）します。そのままAI作戦司令室へ渡すと、次の弱点特訓メニューを自動設計できます。
@@ -299,26 +327,244 @@ const PIN_HASH = "3e31469aaf614c2ce979c33aafb21697be8ecceca4637b5fea417827446687
 const STORAGE_KEY = "study_drill_hub_v1";
 const AUTH_KEY = "study_drill_hub_auth_v1";
 const THEME_KEY = "study_drill_hub_theme_v1";
+const SYNC_API_BASE = "https://study-drill-sync.kj-tatsumi.workers.dev";
+const SYNC_KEY_STORAGE = "study_drill_hub_sync_key_v1";
+const DEVICE_ID_STORAGE = "study_drill_hub_device_id_v1";
+const SYNC_LAST_AT_STORAGE = "study_drill_hub_sync_last_v1";
+const LEGACY_TS_BASE = 1700000000000;
 
 let DATASETS = [];
 const SET_CACHE = {};
-let state = loadState();
 let currentFilter = "all";
 let session = null;
 let pinBuffer = "";
+let syncStatus = "unset";
+let syncTimer = null;
+let syncInFlight = false;
+let syncQueued = false;
+let syncDirty = false;
+let lastSyncAt = "";
+
+function generateId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function getDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_STORAGE);
+    if (!id) {
+      id = "dev_" + generateId();
+      localStorage.setItem(DEVICE_ID_STORAGE, id);
+    }
+    return id;
+  } catch (e) {
+    return "dev_ephemeral";
+  }
+}
+
+function getSyncKey() {
+  try { return (localStorage.getItem(SYNC_KEY_STORAGE) || "").trim(); } catch (e) { return ""; }
+}
 
 function defaultState() {
-  return { totalAnswered: 0, totalCorrect: 0, studyDays: [], setStats: {}, wrongPool: {}, logs: [] };
+  return { totalAnswered: 0, totalCorrect: 0, studyDays: [], setStats: {}, wrongPool: {}, clearedPool: {}, deviceStats: {}, logs: [] };
 }
+
+function recomputeTotals(st) {
+  let ans = 0, ok = 0;
+  Object.values(st.deviceStats || {}).forEach(d => {
+    const a = Math.max(0, Number(d && d.answered) || 0);
+    const c = Math.min(Math.max(0, Number(d && d.correct) || 0), a);
+    ans += a;
+    ok += c;
+  });
+  st.totalAnswered = ans;
+  st.totalCorrect = ok;
+  return st;
+}
+
+function normalizeLocalState(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const st = defaultState();
+  const did = getDeviceId();
+
+  const rawDev = src.deviceStats && typeof src.deviceStats === "object" ? src.deviceStats : {};
+  Object.keys(rawDev).forEach(k => {
+    const d = rawDev[k];
+    if (!d || typeof d !== "object") return;
+    const a = Math.max(0, Math.floor(Number(d.answered) || 0));
+    const c = Math.min(Math.max(0, Math.floor(Number(d.correct) || 0)), a);
+    st.deviceStats[k] = { answered: a, correct: c, updatedAtTs: Math.max(0, Math.floor(Number(d.updatedAtTs) || 0)) };
+  });
+  if (Object.keys(st.deviceStats).length === 0) {
+    const la = Math.max(0, Math.floor(Number(src.totalAnswered) || 0));
+    const lc = Math.min(Math.max(0, Math.floor(Number(src.totalCorrect) || 0)), la);
+    if (la > 0 || lc > 0) {
+      st.deviceStats[did] = { answered: la, correct: lc, updatedAtTs: LEGACY_TS_BASE };
+    }
+  }
+
+  st.studyDays = Array.from(new Set((Array.isArray(src.studyDays) ? src.studyDays : []).filter(x => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)))).sort();
+
+  const rawSet = src.setStats && typeof src.setStats === "object" ? src.setStats : {};
+  Object.keys(rawSet).forEach(sid => {
+    const s = rawSet[sid];
+    if (!s || typeof s !== "object") return;
+    st.setStats[sid] = {
+      bestPct: Math.min(100, Math.max(0, Math.floor(Number(s.bestPct) || 0))),
+      lastPct: Math.min(100, Math.max(0, Math.floor(Number(s.lastPct) || 0))),
+      runs: Math.max(0, Math.floor(Number(s.runs) || 0)),
+      lastAt: String(s.lastAt || ""),
+      lastAtTs: Math.max(0, Math.floor(Number(s.lastAtTs) || 0))
+    };
+  });
+
+  const rawWrong = src.wrongPool && typeof src.wrongPool === "object" ? src.wrongPool : {};
+  Object.keys(rawWrong).forEach((qid, idx) => {
+    const w = rawWrong[qid];
+    if (!w || typeof w !== "object") return;
+    const ts = Math.max(0, Math.floor(Number(w.addedAtTs) || 0));
+    st.wrongPool[qid] = {
+      setId: String(w.setId || ""),
+      kind: String(w.kind || "quiz"),
+      addedAt: String(w.addedAt || ""),
+      addedAtTs: ts > 0 ? ts : (LEGACY_TS_BASE + idx)
+    };
+  });
+
+  const rawCleared = src.clearedPool && typeof src.clearedPool === "object" ? src.clearedPool : {};
+  Object.keys(rawCleared).forEach(qid => {
+    const ts = Math.max(0, Math.floor(Number(rawCleared[qid]) || 0));
+    if (ts > 0) st.clearedPool[qid] = ts;
+  });
+
+  const rawLogs = Array.isArray(src.logs) ? src.logs : [];
+  const dupCount = {};
+  const seenIds = new Set();
+  const normLogs = [];
+  rawLogs.forEach((l, i) => {
+    if (!l || typeof l !== "object") return;
+    const date = String(l.date || "");
+    const title = String(l.title || "");
+    const subject = String(l.subject || "");
+    const kind = String(l.kind || "quiz");
+    const total = Math.max(0, Math.floor(Number(l.total) || 0));
+    const correct = Math.min(Math.max(0, Math.floor(Number(l.correct) || 0)), total > 0 ? total : Math.max(0, Math.floor(Number(l.correct) || 0)));
+    const pct = total > 0 ? Math.round((correct / total) * 100) : Math.min(100, Math.max(0, Math.floor(Number(l.pct) || 0)));
+    let id = String(l.id || "");
+    if (!id) {
+      const base = `legacy_${date}|${title}|${correct}|${total}`;
+      const c = dupCount[base] || 0;
+      dupCount[base] = c + 1;
+      id = `${base}|${c}`;
+    }
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    const cts = Math.max(0, Math.floor(Number(l.createdAtTs) || 0));
+    normLogs.push({
+      id,
+      date,
+      createdAtTs: cts > 0 ? cts : (LEGACY_TS_BASE + (rawLogs.length - i)),
+      deviceId: String(l.deviceId || ""),
+      title,
+      subject,
+      kind,
+      correct,
+      total,
+      pct
+    });
+  });
+  normLogs.sort((a, b) => (b.createdAtTs !== a.createdAtTs ? b.createdAtTs - a.createdAtTs : b.date.localeCompare(a.date)));
+  st.logs = normLogs.slice(0, 200);
+
+  return recomputeTotals(st);
+}
+
+function mergeLocalStates(aRaw, bRaw) {
+  const a = normalizeLocalState(aRaw);
+  const b = normalizeLocalState(bRaw);
+  const out = defaultState();
+
+  new Set([...Object.keys(a.deviceStats), ...Object.keys(b.deviceStats)]).forEach(did => {
+    const da = a.deviceStats[did], db = b.deviceStats[did];
+    if (da && db) {
+      const answered = Math.max(da.answered, db.answered);
+      const correct = Math.min(Math.max(da.correct, db.correct), answered);
+      out.deviceStats[did] = { answered, correct, updatedAtTs: Math.max(da.updatedAtTs, db.updatedAtTs) };
+    } else {
+      out.deviceStats[did] = Object.assign({}, da || db);
+    }
+  });
+
+  out.studyDays = Array.from(new Set([...a.studyDays, ...b.studyDays])).sort();
+
+  const logMap = new Map();
+  [...a.logs, ...b.logs].forEach(l => {
+    const prev = logMap.get(l.id);
+    if (!prev || l.createdAtTs > prev.createdAtTs) logMap.set(l.id, Object.assign({}, l));
+  });
+  out.logs = Array.from(logMap.values())
+    .sort((x, y) => (y.createdAtTs !== x.createdAtTs ? y.createdAtTs - x.createdAtTs : y.date.localeCompare(x.date)))
+    .slice(0, 200);
+
+  new Set([...Object.keys(a.setStats), ...Object.keys(b.setStats)]).forEach(sid => {
+    const sa = a.setStats[sid], sb = b.setStats[sid];
+    if (sa && sb) {
+      const pickB = sb.lastAtTs !== sa.lastAtTs ? sb.lastAtTs > sa.lastAtTs : sb.lastAt.localeCompare(sa.lastAt) > 0;
+      out.setStats[sid] = {
+        bestPct: Math.max(sa.bestPct, sb.bestPct),
+        lastPct: pickB ? sb.lastPct : sa.lastPct,
+        lastAt: pickB ? sb.lastAt : sa.lastAt,
+        lastAtTs: Math.max(sa.lastAtTs, sb.lastAtTs),
+        runs: Math.max(sa.runs, sb.runs)
+      };
+    } else {
+      out.setStats[sid] = Object.assign({}, sa || sb);
+    }
+  });
+
+  new Set([
+    ...Object.keys(a.wrongPool), ...Object.keys(b.wrongPool),
+    ...Object.keys(a.clearedPool), ...Object.keys(b.clearedPool)
+  ]).forEach(qid => {
+    const wa = a.wrongPool[qid], wb = b.wrongPool[qid];
+    const ca = a.clearedPool[qid] || 0, cb = b.clearedPool[qid] || 0;
+    const w = (wa && wb) ? (wb.addedAtTs >= wa.addedAtTs ? Object.assign({}, wb) : Object.assign({}, wa)) : (wa ? Object.assign({}, wa) : (wb ? Object.assign({}, wb) : null));
+    const wTs = w ? w.addedAtTs : 0;
+    const cTs = Math.max(ca, cb);
+    if (cTs > 0) out.clearedPool[qid] = cTs;
+    if (w && wTs >= cTs) out.wrongPool[qid] = w;
+  });
+
+  return recomputeTotals(out);
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? Object.assign(defaultState(), JSON.parse(raw)) : defaultState();
+    lastSyncAt = localStorage.getItem(SYNC_LAST_AT_STORAGE) || "";
+    const parsed = raw ? JSON.parse(raw) : defaultState();
+    const normalized = normalizeLocalState(parsed);
+    if (raw) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized)); } catch (e) {}
+    }
+    return normalized;
   } catch (e) { return defaultState(); }
 }
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 }
+
+let state = loadState();
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg; el.classList.add("show");
@@ -363,6 +609,7 @@ async function pinPress(d) {
       try { localStorage.setItem(AUTH_KEY, PIN_HASH); } catch (e) {}
       document.getElementById("pin-overlay").classList.add("hidden");
       pinBuffer = ""; renderPinDots(false);
+      syncWithCloud({ silent: true });
     } else {
       renderPinDots(true);
       document.getElementById("pin-msg").textContent = "パスコードが違います";
@@ -380,9 +627,10 @@ function lockApp() {
 
 async function loadManifest() {
   try {
-    const res = await fetch("./data/manifest.json?v=7");
+    const res = await fetch("./data/manifest.json?v=8");
     DATASETS = await res.json();
     renderHome();
+    syncWithCloud({ silent: true });
   } catch (e) {
     document.getElementById("set-list").innerHTML = `<div class="q-card">データの読み込みに失敗しました。再読み込みしてください。</div>`;
   }
@@ -390,7 +638,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=7`);
+  const res = await fetch(`./data/${setId}.json?v=8`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
@@ -702,16 +950,27 @@ function showFeedback(isOk, text) {
 function nextQuestion() { session.idx++; renderQuestion(); }
 
 function recordAnswer(item, isOk) {
-  state.totalAnswered++;
-  if (isOk) { state.totalCorrect++; session.correct++; delete state.wrongPool[item.qid]; }
-  else {
+  const nowTs = Date.now();
+  const did = getDeviceId();
+  const dev = state.deviceStats[did] || { answered: 0, correct: 0, updatedAtTs: 0 };
+  dev.answered++;
+  if (isOk) {
+    dev.correct++;
+    session.correct++;
+    delete state.wrongPool[item.qid];
+    state.clearedPool[item.qid] = nowTs;
+  } else {
     session.wrongIds.push(item.qid);
     delete state.wrongPool[item.qid];
-    state.wrongPool[item.qid] = { setId: item._setId, kind: item._kind, addedAt: nowStr(), addedAtTs: Date.now() };
+    state.wrongPool[item.qid] = { setId: item._setId, kind: item._kind, addedAt: nowStr(), addedAtTs: nowTs };
   }
+  dev.updatedAtTs = nowTs;
+  state.deviceStats[did] = dev;
+  recomputeTotals(state);
   const today = new Date().toISOString().slice(0, 10);
   if (!state.studyDays.includes(today)) state.studyDays.push(today);
   saveState();
+  scheduleSync(1500);
 }
 
 function finishSession() {
@@ -719,13 +978,15 @@ function finishSession() {
   const total = s.items.length;
   const pct = total > 0 ? Math.round((s.correct / total) * 100) : 0;
   const now = nowStr();
+  const nowTs = Date.now();
   if (s.mode === "normal") {
-    const prev = state.setStats[s.setId] || { bestPct: 0, lastPct: 0, runs: 0, lastAt: "" };
-    state.setStats[s.setId] = { bestPct: Math.max(prev.bestPct, pct), lastPct: pct, runs: prev.runs + 1, lastAt: now };
+    const prev = state.setStats[s.setId] || { bestPct: 0, lastPct: 0, runs: 0, lastAt: "", lastAtTs: 0 };
+    state.setStats[s.setId] = { bestPct: Math.max(prev.bestPct, pct), lastPct: pct, runs: prev.runs + 1, lastAt: now, lastAtTs: nowTs };
   }
-  state.logs.unshift({ date: now, title: s.title, subject: s.subjectLabel, kind: s.kind, correct: s.correct, total, pct });
-  if (state.logs.length > 80) state.logs = state.logs.slice(0, 80);
+  state.logs.unshift({ id: generateId(), date: now, createdAtTs: nowTs, deviceId: getDeviceId(), title: s.title, subject: s.subjectLabel, kind: s.kind, correct: s.correct, total, pct });
+  if (state.logs.length > 200) state.logs = state.logs.slice(0, 200);
   saveState();
+  syncWithCloud({ silent: true });
   document.getElementById("runner-bar").style.width = "100%";
   const rank = pct === 100 ? "🏆 S RANK（完全制覇）" : (pct >= 80 ? "⚡ A RANK（合格ライン突破）" : "🔥 B RANK（弱点リベンジへ）");
   const wrongCnt = s.wrongIds.length;
@@ -800,8 +1061,192 @@ function escapeHtml(s) {
   return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 }
 
+function captureSyncKeyFromHash() {
+  try {
+    const hash = window.location.hash || "";
+    const m = hash.match(/^#sync=([A-Za-z0-9_-]{16,128})$/);
+    if (!m) return false;
+    localStorage.setItem(SYNC_KEY_STORAGE, m[1]);
+    if (window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } else {
+      window.location.hash = "";
+    }
+    showToast("☁️ クラウド自動同期を有効にしました！");
+    return true;
+  } catch (e) { return false; }
+}
+
+function updateSyncUi(statusOverride, detailMsg) {
+  const key = getSyncKey();
+  if (statusOverride) syncStatus = statusOverride;
+  else if (!key) syncStatus = "unset";
+  else if (syncStatus === "unset") syncStatus = lastSyncAt ? "synced" : "offline";
+
+  const btn = document.getElementById("sync-status-btn");
+  if (btn) {
+    btn.classList.remove("synced", "syncing", "offline", "error", "unset");
+    btn.classList.add(syncStatus);
+    const labels = {
+      synced: "☁️ 同期済",
+      syncing: "🔄 同期中",
+      offline: "📴 待機中",
+      error: "⚠️ 同期エラー",
+      unset: "☁️ 未設定"
+    };
+    btn.textContent = labels[syncStatus] || "☁️ 同期";
+  }
+  const detail = document.getElementById("sync-detail-status");
+  if (detail) {
+    if (detailMsg) {
+      detail.textContent = detailMsg;
+    } else if (!key) {
+      detail.textContent = "未設定（家族専用リンクを1回開くか、下の同期キーを設定してください）";
+    } else if (syncStatus === "syncing") {
+      detail.textContent = "クラウドと最新データを自動マージ中...";
+    } else if (syncStatus === "offline") {
+      detail.textContent = "オフライン待機中（通信が復帰すると自動でクラウドへ反映されます）";
+    } else if (syncStatus === "error") {
+      detail.textContent = "同期キー認証エラー：同期キーを確認してください";
+    } else {
+      detail.textContent = lastSyncAt ? `クラウド自動同期オン（最終同期: ${lastSyncAt}）` : "クラウド自動同期オン";
+    }
+  }
+}
+
+function onSyncBadgeClick() {
+  if (!getSyncKey()) {
+    switchTab("logs");
+    const det = document.getElementById("sync-config-details");
+    if (det) det.open = true;
+    showToast("家族専用リンクを開くか、同期キーを設定してください");
+    return;
+  }
+  syncWithCloud({ silent: false });
+}
+
+function saveManualSyncKey() {
+  const inp = document.getElementById("sync-key-input");
+  const val = (inp ? inp.value : "").trim();
+  if (val.length < 16) {
+    showToast("有効な同期キーを入力してください");
+    return;
+  }
+  try { localStorage.setItem(SYNC_KEY_STORAGE, val); } catch (e) {}
+  if (inp) inp.value = "";
+  const det = document.getElementById("sync-config-details");
+  if (det) det.open = false;
+  showToast("☁️ 同期キーを保存しました。同期します...");
+  syncWithCloud({ silent: false });
+}
+
+function clearSyncKey() {
+  try {
+    localStorage.removeItem(SYNC_KEY_STORAGE);
+    localStorage.removeItem(SYNC_LAST_AT_STORAGE);
+  } catch (e) {}
+  lastSyncAt = "";
+  syncDirty = false;
+  updateSyncUi("unset");
+  showToast("クラウド同期を解除しました（端末内データは保持）");
+}
+
+function scheduleSync(delayMs = 1500) {
+  syncDirty = true;
+  if (!getSyncKey()) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    syncWithCloud({ silent: true });
+  }, delayMs);
+}
+
+function refreshVisibleView() {
+  const home = document.getElementById("view-home");
+  const logs = document.getElementById("view-logs");
+  if (home && !home.classList.contains("hidden")) renderHome();
+  if (logs && !logs.classList.contains("hidden")) renderLogs();
+}
+
+async function syncWithCloud(opts) {
+  const silent = !opts || opts.silent !== false;
+  const key = getSyncKey();
+  if (!key) {
+    updateSyncUi("unset");
+    if (!silent) {
+      const det = document.getElementById("sync-config-details");
+      if (det) det.open = true;
+      showToast("先に同期キーを設定してください");
+    }
+    return false;
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    syncDirty = true;
+    updateSyncUi("offline");
+    if (!silent) showToast("オフラインのため待機中です");
+    return false;
+  }
+  if (syncInFlight) {
+    syncQueued = true;
+    return false;
+  }
+  syncInFlight = true;
+  updateSyncUi("syncing");
+  try {
+    const res = await fetch(`${SYNC_API_BASE}/api/sync`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${key}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ state })
+    });
+    if (res.status === 401) {
+      updateSyncUi("error", "同期キーが一致しません（再設定してください）");
+      if (!silent) showToast("⚠️ 同期キーを確認してください");
+      return false;
+    }
+    if (!res.ok) {
+      throw new Error("HTTP " + res.status);
+    }
+    const data = await res.json();
+    if (data && data.ok && data.state) {
+      state = mergeLocalStates(state, data.state);
+      saveState();
+      syncDirty = false;
+      lastSyncAt = nowStr();
+      try { localStorage.setItem(SYNC_LAST_AT_STORAGE, lastSyncAt); } catch (e) {}
+      updateSyncUi("synced");
+      refreshVisibleView();
+      if (!silent) showToast("☁️ 最新データと同期しました！");
+      return true;
+    }
+    throw new Error("Invalid sync response");
+  } catch (e) {
+    syncDirty = true;
+    updateSyncUi("offline");
+    if (!silent) showToast("通信エラー：あとで自動再同期します");
+    return false;
+  } finally {
+    syncInFlight = false;
+    if (syncQueued) {
+      syncQueued = false;
+      syncWithCloud({ silent: true });
+    }
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncWithCloud({ silent: true });
+});
+window.addEventListener("online", () => {
+  syncWithCloud({ silent: true });
+});
+
 initTheme();
+captureSyncKeyFromHash();
 checkPinAuth();
+updateSyncUi();
 loadManifest();
 </script>
 </body>
