@@ -380,7 +380,7 @@ function lockApp() {
 
 async function loadManifest() {
   try {
-    const res = await fetch("./data/manifest.json?v=6");
+    const res = await fetch("./data/manifest.json?v=7");
     DATASETS = await res.json();
     renderHome();
   } catch (e) {
@@ -390,7 +390,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=6`);
+  const res = await fetch(`./data/${setId}.json?v=7`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
@@ -706,7 +706,8 @@ function recordAnswer(item, isOk) {
   if (isOk) { state.totalCorrect++; session.correct++; delete state.wrongPool[item.qid]; }
   else {
     session.wrongIds.push(item.qid);
-    state.wrongPool[item.qid] = { setId: item._setId, kind: item._kind, addedAt: nowStr() };
+    delete state.wrongPool[item.qid];
+    state.wrongPool[item.qid] = { setId: item._setId, kind: item._kind, addedAt: nowStr(), addedAtTs: Date.now() };
   }
   const today = new Date().toISOString().slice(0, 10);
   if (!state.studyDays.includes(today)) state.studyDays.push(today);
@@ -756,9 +757,23 @@ function renderLogs() {
   `).join("");
 }
 
+function getWrongIdsNewestFirst() {
+  return Object.keys(state.wrongPool)
+    .map((id, idx) => ({ id, idx, entry: state.wrongPool[id] || {} }))
+    .sort((a, b) => {
+      const ta = typeof a.entry.addedAtTs === "number" ? a.entry.addedAtTs : 0;
+      const tb = typeof b.entry.addedAtTs === "number" ? b.entry.addedAtTs : 0;
+      if (ta !== tb) return tb - ta;
+      return b.idx - a.idx;
+    })
+    .map(x => x.id);
+}
+
 function buildShareText(singleLog) {
-  const wrongIds = Object.keys(state.wrongPool);
-  const wrongLine = wrongIds.length ? `\n要復習ID: ${wrongIds.slice(0, 20).join(", ")}` : "\n要復習ID: なし（全問クリア）";
+  const wrongIds = getWrongIdsNewestFirst();
+  const wrongLine = wrongIds.length
+    ? `\n要復習ID(最新順・全${wrongIds.length}件): ${wrongIds.join(", ")}`
+    : "\n要復習ID: なし（全問クリア）";
   if (singleLog) {
     return `【ANTIGRAVITY 戦績レポート】\n日時: ${singleLog.date}\n[${singleLog.subject}] ${singleLog.title}\n結果: ${singleLog.correct}/${singleLog.total}問 (${singleLog.pct}%)\n要復習数: ${wrongIds.length}問${wrongLine}`;
   }
