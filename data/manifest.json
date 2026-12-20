@@ -1,5 +1,45 @@
 [
   {
+    "id": "challenge_math_1",
+    "subject": "math",
+    "subjectLabel": "算数",
+    "kind": "quiz",
+    "title": "🔥 難関チャレンジ① 算数・思考＆条件整理15選",
+    "tag": "難関特訓・算数",
+    "desc": "西暦逆算・過不足・食塩水蒸発・素因数分解×さいころ・立体/塊処理・流水算・影・仕切り板",
+    "count": 15
+  },
+  {
+    "id": "challenge_jpn_1",
+    "subject": "japanese",
+    "subjectLabel": "国語",
+    "kind": "quiz",
+    "title": "🔥 難関チャレンジ② 国語・一文記述＆会話文15選",
+    "tag": "難関特訓・国語",
+    "desc": "頻出漢字5選・慣用句・四字熟語・句読点含む抜出・一文記述の型＆添削・生徒会話文読解",
+    "count": 15
+  },
+  {
+    "id": "challenge_sci_1",
+    "subject": "science",
+    "subjectLabel": "理科",
+    "kind": "quiz",
+    "title": "🔥 難関チャレンジ③ 理科・光/熱量＆実験考察15選",
+    "tag": "難関特訓・理科",
+    "desc": "光4連（鏡・凸レンズ）・熱量3連・血液型集合・pH10倍中和・柱状図・ギア比・浮力・LED制御",
+    "count": 15
+  },
+  {
+    "id": "challenge_soc_1",
+    "subject": "social",
+    "subjectLabel": "社会",
+    "kind": "quiz",
+    "title": "🔥 難関チャレンジ④ 社会・雨温図＆公民/完答15選",
+    "tag": "難関特訓・社会",
+    "desc": "雨温図・東北稲作・液状化記述・食料/エネルギー・年代順完答・戦後首相・人権・省庁・条約",
+    "count": 15
+  },
+  {
     "id": "target_math_1",
     "subject": "math",
     "subjectLabel": "算数",
