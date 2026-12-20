@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="弱点特訓ドリル">
-  <title>4教科 弱点突破ドリル（全744問）</title>
+  <title>4教科 弱点突破ドリル（全804問）</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Ctext x='64' y='84' font-size='64' text-anchor='middle'%3E⚡%3C/text%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Ctext x='64' y='84' font-size='64' text-anchor='middle'%3E⚡%3C/text%3E%3C/svg%3E">
   <style>
@@ -239,7 +239,7 @@
     <div class="kpi-grid">
       <div class="kpi-box"><div class="kpi-val" id="kpi-total">0</div><div class="kpi-label">累計解答</div></div>
       <div class="kpi-box"><div class="kpi-val" id="kpi-acc">0%</div><div class="kpi-label">正答率</div></div>
-      <div class="kpi-box"><div class="kpi-val" id="kpi-cleared">0/41</div><div class="kpi-label">制覇セット</div></div>
+      <div class="kpi-box"><div class="kpi-val" id="kpi-cleared">0/45</div><div class="kpi-label">制覇セット</div></div>
       <div class="kpi-box"><div class="kpi-val" id="kpi-streak">0日</div><div class="kpi-label">学習日数</div></div>
     </div>
 
@@ -252,12 +252,12 @@
     </div>
 
     <div class="filter-row">
-      <button class="pill active" onclick="setFilter('all', this)">すべて (41)</button>
-      <button class="pill" onclick="setFilter('math', this)">📐 算数 (9)</button>
-      <button class="pill" onclick="setFilter('japanese', this)">📖 国語 (9)</button>
-      <button class="pill" onclick="setFilter('social', this)">🗾 社会 (14)</button>
-      <button class="pill" onclick="setFilter('science', this)">🧪 理科 (9)</button>
-      <button class="pill" onclick="setFilter('quiz', this)">🎯 クイズ (29)</button>
+      <button class="pill active" onclick="setFilter('all', this)">すべて (45)</button>
+      <button class="pill" onclick="setFilter('math', this)">📐 算数 (10)</button>
+      <button class="pill" onclick="setFilter('japanese', this)">📖 国語 (10)</button>
+      <button class="pill" onclick="setFilter('social', this)">🗾 社会 (15)</button>
+      <button class="pill" onclick="setFilter('science', this)">🧪 理科 (10)</button>
+      <button class="pill" onclick="setFilter('quiz', this)">🎯 クイズ (33)</button>
       <button class="pill" onclick="setFilter('flashcards', this)">⚡ 即答カード (12)</button>
     </div>
 
@@ -627,7 +627,7 @@ function lockApp() {
 
 async function loadManifest() {
   try {
-    const res = await fetch("./data/manifest.json?v=9");
+    const res = await fetch("./data/manifest.json?v=10");
     DATASETS = await res.json();
     renderHome();
     syncWithCloud({ silent: true });
@@ -638,7 +638,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=9`);
+  const res = await fetch(`./data/${setId}.json?v=10`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
@@ -668,7 +668,7 @@ function renderHome() {
   const acc = state.totalAnswered > 0 ? Math.round((state.totalCorrect / state.totalAnswered) * 100) : 0;
   document.getElementById("kpi-acc").textContent = acc + "%";
   const cleared = Object.values(state.setStats).filter(s => s.bestPct >= 80).length;
-  document.getElementById("kpi-cleared").textContent = cleared + "/" + (DATASETS.length || 41);
+  document.getElementById("kpi-cleared").textContent = cleared + "/" + (DATASETS.length || 45);
   document.getElementById("kpi-streak").textContent = (state.studyDays || []).length + "日";
 
   const wrongCnt = Object.keys(state.wrongPool).length;
