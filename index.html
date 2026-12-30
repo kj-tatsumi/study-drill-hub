@@ -699,7 +699,7 @@ function lockApp() {
 
 async function loadManifest() {
   try {
-    const res = await fetch("./data/manifest.json?v=11");
+    const res = await fetch("./data/manifest.json?v=12");
     DATASETS = await res.json();
     updateFilterCounts();
     populateReadonlySetSelect();
@@ -712,7 +712,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=11`);
+  const res = await fetch(`./data/${setId}.json?v=12`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
