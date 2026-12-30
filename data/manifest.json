@@ -1,5 +1,45 @@
 [
   {
+    "id": "rev_winter_math",
+    "subject": "math",
+    "subjectLabel": "算数",
+    "kind": "quiz",
+    "title": "🎯 直前弱点特訓① 算数・場合の数＆角度・濃度15選",
+    "tag": "冬期・直前弱点",
+    "desc": "順列と組み合わせ・0を含む整数づくり・図形角度・天秤法を15問で総仕上げ",
+    "count": 15
+  },
+  {
+    "id": "rev_winter_jpn",
+    "subject": "japanese",
+    "subjectLabel": "国語",
+    "kind": "quiz",
+    "title": "🎯 直前弱点特訓② 国語・慣用読み＆表現技法・記述の型15選",
+    "tag": "冬期・直前弱点",
+    "desc": "慣用読み・接続語・詩と俳句の技法・記述3要素フレームと抜き出し手順を完全攻略",
+    "count": 15
+  },
+  {
+    "id": "rev_winter_soc",
+    "subject": "social",
+    "subjectLabel": "社会",
+    "kind": "quiz",
+    "title": "🎯 直前弱点特訓③ 社会・国連＆歴史判別・農水/防災15選",
+    "tag": "冬期・直前弱点",
+    "desc": "国際連盟と国連の比較・環境条約・三権分立・時代判別・漢字表記・農業/雨温図を総点検",
+    "count": 15
+  },
+  {
+    "id": "rev_winter_sci",
+    "subject": "science",
+    "subjectLabel": "理科",
+    "kind": "quiz",
+    "title": "🎯 直前弱点特訓④ 理科・試薬/変態＆化石/時事・光と天体15選",
+    "tag": "冬期・直前弱点",
+    "desc": "ヨウ素液とベネジクト液・完全変態・示準/示相化石・時事科学・反射/凸レンズ・月と星を強化",
+    "count": 15
+  },
+  {
     "id": "challenge_math_1",
     "subject": "math",
     "subjectLabel": "算数",
