@@ -195,6 +195,71 @@
     .sync-details summary { cursor: pointer; font-size: 0.82rem; font-weight: 800; color: var(--text-muted); }
     .sync-details-body { margin-top: 10px; }
     .sync-status-line { font-size: 0.82rem; font-weight: 700; margin-bottom: 10px; color: var(--text-muted); }
+    .ro-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 0.72rem; font-weight: 800;
+      padding: 3px 9px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--primary);
+    }
+    .ro-select {
+      width: 100%; margin-top: 10px; padding: 10px 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      font-size: 0.88rem; font-weight: 700;
+    }
+    .ro-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap; margin: 12px 0 8px;
+      padding-top: 10px; border-top: 1px dashed var(--border);
+    }
+    .ro-title { font-size: 0.88rem; font-weight: 900; color: var(--text); }
+    .ro-item {
+      border: 1px solid var(--border); border-radius: 12px;
+      background: var(--surface-2); padding: 12px; margin-bottom: 10px;
+    }
+    .ro-item-head {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      margin-bottom: 8px; font-size: 0.75rem; font-weight: 800; color: var(--text-muted);
+    }
+    .ro-wrong-tag {
+      padding: 2px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 800;
+      background: rgba(244, 63, 94, 0.16); color: var(--accent);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+    }
+    .ro-q {
+      white-space: pre-wrap; font-size: 0.92rem; font-weight: 800;
+      line-height: 1.55; margin-bottom: 8px; color: var(--text);
+    }
+    .ro-ans-box {
+      white-space: pre-wrap; font-size: 0.86rem; font-weight: 800;
+      line-height: 1.5; padding: 8px 10px; border-radius: 9px;
+      background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.38);
+      color: var(--text); margin-bottom: 6px;
+    }
+    .ro-opt {
+      white-space: pre-wrap; font-size: 0.8rem; line-height: 1.45;
+      padding: 6px 9px; border-radius: 8px; margin-top: 4px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    }
+    .ro-opt.is-correct {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.12);
+    }
+    .ro-opt-rat {
+      font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;
+      font-weight: 500;
+    }
+    .ro-hint {
+      white-space: pre-wrap; font-size: 0.77rem; color: var(--text-muted);
+      margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border);
+    }
+    .ro-log-btn {
+      margin-top: 6px; padding: 4px 10px; font-size: 0.74rem; font-weight: 800;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--primary); cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -301,6 +366,23 @@
         <button class="btn-primary" onclick="shareSummary()">📡 ANTIGRAVITYへ戦績を送る</button>
         <button class="btn-secondary" onclick="exportBackup()">💾 バックアップ</button>
       </div>
+    </div>
+    <div class="q-card" id="ro-viewer-card" style="margin-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <div style="font-weight:900;font-size:1rem;">👀 問題と正解・解説を見る</div>
+        <span class="ro-badge">🔒 閲覧専用（戦績は変わりません）</span>
+      </div>
+      <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">
+        保護者・ふりかえり用です。開いても正答率や学習履歴・クラウド同期データには一切影響しません。
+      </div>
+      <div class="action-row" style="margin-top:0;">
+        <button class="btn-primary" onclick="openReadonlyWrong()">🔥 今の要復習を表示 (<span id="ro-wrong-count">0</span>件)</button>
+        <button class="btn-secondary hidden" id="ro-close-btn" onclick="closeReadonlyViewer()">閉じる</button>
+      </div>
+      <select class="ro-select" id="ro-set-select" aria-label="閲覧するドリルセットを選択" onchange="if(this.value) openReadonlySet(this.value)">
+        <option value="">📂 セットを選んで全問・正解・解説を一覧表示...</option>
+      </select>
+      <div id="ro-viewer-body"></div>
     </div>
     <h2 style="font-size:0.95rem;margin:0 0 10px;color:var(--text-muted);">🕒 最近の学習実績ログ</h2>
     <div id="log-list"></div>
@@ -629,6 +711,8 @@ async function loadManifest() {
   try {
     const res = await fetch("./data/manifest.json?v=11");
     DATASETS = await res.json();
+    updateFilterCounts();
+    populateReadonlySetSelect();
     renderHome();
     syncWithCloud({ silent: true });
   } catch (e) {
@@ -638,7 +722,7 @@ async function loadManifest() {
 
 async function fetchSetItems(setId) {
   if (SET_CACHE[setId]) return SET_CACHE[setId];
-  const res = await fetch(`./data/${setId}.json?v=10`);
+  const res = await fetch(`./data/${setId}.json?v=11`);
   const items = await res.json();
   SET_CACHE[setId] = items;
   return items;
@@ -1004,18 +1088,225 @@ function finishSession() {
   `;
 }
 
+function updateFilterCounts() {
+  if (!Array.isArray(DATASETS) || !DATASETS.length) return;
+  const counts = {
+    all: DATASETS.length,
+    math: DATASETS.filter(d => d.subject === "math").length,
+    japanese: DATASETS.filter(d => d.subject === "japanese").length,
+    social: DATASETS.filter(d => d.subject === "social").length,
+    science: DATASETS.filter(d => d.subject === "science").length,
+    quiz: DATASETS.filter(d => d.kind === "quiz").length,
+    flashcards: DATASETS.filter(d => d.kind === "flashcards").length
+  };
+  const labels = {
+    all: `すべて (${counts.all})`,
+    math: `📐 算数 (${counts.math})`,
+    japanese: `📖 国語 (${counts.japanese})`,
+    social: `🗾 社会 (${counts.social})`,
+    science: `🧪 理科 (${counts.science})`,
+    quiz: `🎯 クイズ (${counts.quiz})`,
+    flashcards: `⚡ 即答カード (${counts.flashcards})`
+  };
+  document.querySelectorAll(".filter-row .pill").forEach(btn => {
+    const oc = btn.getAttribute("onclick") || "";
+    const m = oc.match(/setFilter\('([^']+)'/);
+    if (m && labels[m[1]]) btn.textContent = labels[m[1]];
+  });
+}
+
+function populateReadonlySetSelect() {
+  const sel = document.getElementById("ro-set-select");
+  if (!sel || !Array.isArray(DATASETS)) return;
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">📂 セットを選んで全問・正解・解説を一覧表示...</option>` +
+    DATASETS.map(ds => {
+      const unit = ds.kind === "quiz" ? "問" : "枚";
+      return `<option value="${escapeHtml(ds.id)}">[${escapeHtml(ds.subjectLabel)}] ${escapeHtml(ds.title)}（${ds.count}${unit}）</option>`;
+    }).join("");
+  if (prev && DATASETS.some(d => d.id === prev)) sel.value = prev;
+}
+
+function closeReadonlyViewer() {
+  const body = document.getElementById("ro-viewer-body");
+  const closeBtn = document.getElementById("ro-close-btn");
+  const sel = document.getElementById("ro-set-select");
+  if (body) body.innerHTML = "";
+  if (closeBtn) closeBtn.classList.add("hidden");
+  if (sel) sel.value = "";
+}
+
+function renderReadonlyItems(headerLabel, items) {
+  const body = document.getElementById("ro-viewer-body");
+  const closeBtn = document.getElementById("ro-close-btn");
+  if (!body) return;
+  if (closeBtn) closeBtn.classList.remove("hidden");
+  if (!items || !items.length) {
+    body.innerHTML = `
+      <div class="ro-header">
+        <span class="ro-title">${escapeHtml(headerLabel)}</span>
+        <span class="ro-badge">🔒 閲覧専用</span>
+      </div>
+      <div class="ro-item" style="text-align:center;color:var(--text-muted);font-weight:700;">現在、表示する問題はありません 🎉</div>
+    `;
+    return;
+  }
+  const cardsHtml = items.map((item, i) => {
+    const isWrong = Boolean(state.wrongPool && state.wrongPool[item.qid]);
+    const setMeta = DATASETS.find(d => d.id === item._setId);
+    const kindLabel = item._kind === "flashcards" ? "即答カード" : (
+      item.type === "multiple_select" ? "複数選択" : (
+        item.type === "fill_in_the_blank" ? "用語入力" : (
+          item.type === "multiple_choice" ? "4択クイズ" : "記述・口頭"
+        )
+      )
+    );
+    const wrongDate = isWrong && state.wrongPool[item.qid].addedAt ? ` (${escapeHtml(state.wrongPool[item.qid].addedAt)})` : "";
+    const metaTags = [
+      `<span>#${i + 1}</span>`,
+      setMeta ? `<span class="badge" style="background:var(--surface);color:var(--text-muted);border:1px solid var(--border);">${escapeHtml(setMeta.subjectLabel)}</span>` : "",
+      `<span class="badge ${item._kind === 'flashcards' ? 'badge-fc' : 'badge-quiz'}">${kindLabel}</span>`,
+      isWrong ? `<span class="ro-wrong-tag">🔥 要復習${wrongDate}</span>` : ""
+    ].filter(Boolean).join("");
+
+    let contentHtml = "";
+    if (item._kind === "flashcards") {
+      contentHtml = `
+        <div class="ro-q">${escapeHtml(item.front)}</div>
+        <div class="ro-ans-box">✅ 正解・ポイント
+${escapeHtml(item.back)}</div>
+      `;
+    } else if (item.type === "multiple_choice" || item.type === "multiple_select") {
+      const opts = Array.isArray(item.options) ? item.options : [];
+      const correctTexts = opts.filter(o => o.isCorrect).map(o => o.text).join(" ／ ");
+      contentHtml = `
+        <div class="ro-q">${escapeHtml(item.question)}</div>
+        <div class="ro-ans-box">✅ 正解：${escapeHtml(correctTexts || "（設定確認）")}</div>
+        <div>
+          ${opts.map(o => `
+            <div class="ro-opt ${o.isCorrect ? 'is-correct' : ''}">
+              <div><strong>${o.isCorrect ? "⭕ " : "・"}${escapeHtml(o.text)}</strong></div>
+              ${o.rationale ? `<div class="ro-opt-rat">${escapeHtml(o.rationale)}</div>` : ""}
+            </div>
+          `).join("")}
+        </div>
+        ${item.hint ? `<div class="ro-hint">💡 ヒント：${escapeHtml(item.hint)}</div>` : ""}
+      `;
+    } else if (item.type === "fill_in_the_blank") {
+      const alts = Array.isArray(item.acceptableAnswers) && item.acceptableAnswers.length
+        ? `（別解：${item.acceptableAnswers.join("・")}）`
+        : "";
+      contentHtml = `
+        <div class="ro-q">${escapeHtml(item.question)}</div>
+        <div class="ro-ans-box">✅ 正解：${escapeHtml(item.bestAnswer || item.answer || "")}${escapeHtml(alts)}</div>
+        ${item.rationale ? `<div class="ro-opt"><div class="ro-opt-rat" style="color:var(--text);">${escapeHtml(item.rationale)}</div></div>` : ""}
+        ${item.hint ? `<div class="ro-hint">💡 ヒント：${escapeHtml(item.hint)}</div>` : ""}
+      `;
+    } else {
+      contentHtml = `
+        <div class="ro-q">${escapeHtml(item.question)}</div>
+        <div class="ro-ans-box">📝 模範解答
+${escapeHtml(item.modelAnswer || item.bestAnswer || "")}</div>
+        ${item.rationale ? `<div class="ro-opt"><div class="ro-opt-rat" style="color:var(--text);">${escapeHtml(item.rationale)}</div></div>` : ""}
+        ${item.hint ? `<div class="ro-hint">💡 ヒント：${escapeHtml(item.hint)}</div>` : ""}
+      `;
+    }
+
+    return `
+      <div class="ro-item">
+        <div class="ro-item-head">${metaTags}</div>
+        ${contentHtml}
+      </div>
+    `;
+  }).join("");
+
+  body.innerHTML = `
+    <div class="ro-header">
+      <span class="ro-title">${escapeHtml(headerLabel)}（${items.length}件）</span>
+      <span class="ro-badge">🔒 閲覧専用・戦績不変</span>
+    </div>
+    ${cardsHtml}
+  `;
+}
+
+async function openReadonlyWrong() {
+  const wrongIds = getWrongIdsNewestFirst();
+  const body = document.getElementById("ro-viewer-body");
+  if (!wrongIds.length) {
+    renderReadonlyItems("🔥 今の要復習問題（最新順）", []);
+    return;
+  }
+  const sel = document.getElementById("ro-set-select");
+  if (sel) sel.value = "";
+  if (body) body.innerHTML = `<div class="ro-item" style="text-align:center;color:var(--text-muted);">要復習の問題を読み込み中...</div>`;
+  try {
+    const neededSetIds = [...new Set(wrongIds.map(id => state.wrongPool[id] && state.wrongPool[id].setId).filter(Boolean))];
+    await Promise.all(neededSetIds.map(sid => fetchSetItems(sid)));
+    const itemMap = {};
+    neededSetIds.forEach(sid => {
+      const ds = DATASETS.find(d => d.id === sid);
+      const arr = SET_CACHE[sid] || [];
+      arr.forEach(it => {
+        if (it && it.qid) {
+          itemMap[it.qid] = Object.assign({ _setId: sid, _kind: ds ? ds.kind : state.wrongPool[it.qid]?.kind }, it);
+        }
+      });
+    });
+    const ordered = wrongIds.map(id => itemMap[id]).filter(Boolean);
+    renderReadonlyItems("🔥 今の要復習問題（最新順）", ordered);
+  } catch (e) {
+    if (body) body.innerHTML = `<div class="ro-item" style="color:var(--accent);">問題の読み込みに失敗しました。通信環境をご確認ください。</div>`;
+  }
+}
+
+async function openReadonlySet(setId) {
+  const ds = DATASETS.find(d => d.id === setId);
+  const body = document.getElementById("ro-viewer-body");
+  if (!ds) return;
+  const sel = document.getElementById("ro-set-select");
+  if (sel) sel.value = setId;
+  if (body) body.innerHTML = `<div class="ro-item" style="text-align:center;color:var(--text-muted);">読み込み中...</div>`;
+  try {
+    const rawItems = await fetchSetItems(setId);
+    const items = rawItems.map(it => Object.assign({ _setId: ds.id, _kind: ds.kind }, it));
+    renderReadonlyItems(`[${ds.subjectLabel}] ${ds.title}`, items);
+    const card = document.getElementById("ro-viewer-card");
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    if (body) body.innerHTML = `<div class="ro-item" style="color:var(--accent);">セットの読み込みに失敗しました。</div>`;
+  }
+}
+
+function findDatasetForLog(l) {
+  if (!l || !Array.isArray(DATASETS)) return null;
+  if (l.setId) {
+    const exact = DATASETS.find(d => d.id === l.setId);
+    if (exact) return exact;
+  }
+  return DATASETS.find(d => d.title === l.title && (!l.subject || d.subjectLabel === l.subject)) || null;
+}
+
 function renderLogs() {
+  const wc = document.getElementById("ro-wrong-count");
+  if (wc) wc.textContent = String(Object.keys(state.wrongPool || {}).length);
+  populateReadonlySetSelect();
   const wrap = document.getElementById("log-list");
   if (!state.logs.length) {
     wrap.innerHTML = `<div class="q-card" style="text-align:center;color:var(--text-muted);">まだ学習履歴がありません。最初のセットに挑戦しよう！</div>`;
     return;
   }
-  wrap.innerHTML = state.logs.map(l => `
+  wrap.innerHTML = state.logs.map(l => {
+    const ds = findDatasetForLog(l);
+    const btnHtml = ds
+      ? `<div><button class="ro-log-btn" onclick="openReadonlySet('${escapeHtml(ds.id)}')">👀 問題を見る</button></div>`
+      : "";
+    return `
     <div class="log-item">
-      <div><div class="log-title">[${escapeHtml(l.subject)}] ${escapeHtml(l.title)}</div><div class="log-date">${escapeHtml(l.date)}</div></div>
+      <div><div class="log-title">[${escapeHtml(l.subject)}] ${escapeHtml(l.title)}</div><div class="log-date">${escapeHtml(l.date)}</div>${btnHtml}</div>
       <div class="log-score" style="color:${l.pct >= 80 ? 'var(--success)' : 'var(--warning)'}">${l.correct}/${l.total} (${l.pct}%)</div>
     </div>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function getWrongIdsNewestFirst() {
